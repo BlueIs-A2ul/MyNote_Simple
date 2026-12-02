@@ -102,6 +102,8 @@ fun AppNavHost(
             NotesScreen(
                 viewModel = vm,
                 backupManager = container.backupManager,
+                imageRenderer = container.noteImageRenderer,
+                imageExportManager = container.imageExportManager,
                 retentionDays = retentionDays,
                 deletedNoteId = deletedNoteId,
                 onDeletedNoteConsumed = {

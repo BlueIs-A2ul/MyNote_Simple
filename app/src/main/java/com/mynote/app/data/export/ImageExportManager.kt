@@ -30,6 +30,10 @@ class ImageExportManager(private val context: Context) {
     fun baseName(title: String, timestamp: Long = System.currentTimeMillis()): String =
         "${sanitizeName(title)}-${dateStamp(timestamp)}"
 
+    /** 批量导出的基名：两位序号 + 标题 + 日期，序号保证同名笔记/同名标题不覆盖。 */
+    fun batchBaseName(order: Int, title: String, timestamp: Long = System.currentTimeMillis()): String =
+        "${order.toString().padStart(2, '0')}-${baseName(title, timestamp)}"
+
     /** 单页 `base.png`；多页 `base-1.png`、`base-2.png`… */
     fun pageFileName(base: String, index: Int, total: Int): String =
         if (total <= 1) "$base.png" else "$base-${index + 1}.png"

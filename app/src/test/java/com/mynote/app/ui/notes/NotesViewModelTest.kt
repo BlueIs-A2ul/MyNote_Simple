@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.mynote.app.data.backup.BackupManager
 import com.mynote.app.data.db.AppDatabase
+import com.mynote.app.data.db.NoteEntity
 import com.mynote.app.data.db.NoteSortMode
 import com.mynote.app.data.image.ImageStore
 import com.mynote.app.data.repository.NoteRepository
@@ -213,6 +214,61 @@ class NotesViewModelTest {
         assertEquals(2, done.await())
         assertTrue(db.noteDao().getById(a)?.pinned == true)
         assertTrue(db.noteDao().getById(b)?.pinned == true)
+    }
+
+    /** 批量导出图片：按当前可见列表顺序返回完整正文（不是选中顺序/主键顺序）。 */
+    @Test
+    fun prepareBatchExportReturnsSelectedNotesInVisibleOrder() = runTest(dispatcher) {
+        val a = repo.saveNote(null, "a", "正文 a", null, false, null)
+        val b = repo.saveNote(null, "b", "正文 b", null, false, null)
+        val c = repo.saveNote(null, "c", "正文 c", null, false, null)
+        val visible = vm.notes.first { it?.size == 3 }.orEmpty()
+        vm.enterSelection(a)
+        vm.toggleSelect(c)
+
+        val result = CompletableDeferred<List<NoteEntity>>()
+        vm.prepareBatchExport(
+            onReady = { result.complete(it) },
+            onUnavailable = { result.complete(emptyList()) }
+        )
+
+        val expected = visible.filter { it.id == a || it.id == c }.map { it.id }
+        val actual = result.await()
+        assertEquals(expected, actual.map { it.id })
+        assertEquals(setOf("正文 a", "正文 c"), actual.map { it.content }.toSet())
+    }
+
+    /** 批量导出快照由 ViewModel 持有：旋转重建 Dialog 时内容不丢，关闭后清空。 */
+    @Test
+    fun startBatchExportKeepsSnapshotUntilCleared() = runTest(dispatcher) {
+        val id = repo.saveNote(null, "标题", "正文", null, false, null)
+        val note = db.noteDao().getById(id)!!
+        assertNull(vm.batchExportNotes.value)
+
+        vm.startBatchExport(listOf(note))
+        val snapshot = vm.batchExportNotes.value
+        assertEquals(1, snapshot?.size)
+        assertEquals("标题", snapshot?.first()?.title)
+        assertEquals("正文", snapshot?.first()?.content)
+
+        vm.clearBatchExport()
+        assertNull(vm.batchExportNotes.value)
+    }
+
+    /** 选中项在读取前被删除：不返回已删笔记；全部不可用时回调失败。 */
+    @Test
+    fun prepareBatchExportSkipsDeletedAndReportsUnavailableWhenAllGone() = runTest(dispatcher) {
+        val id = repo.saveNote(null, "待删", "正文", null, false, null)
+        vm.notes.first { it?.any { n -> n.id == id } == true }
+        vm.enterSelection(id)
+        db.noteDao().update(db.noteDao().getById(id)!!.copy(deletedAt = 1L))
+
+        val unavailable = CompletableDeferred<Boolean>()
+        vm.prepareBatchExport(
+            onReady = { unavailable.complete(false) },
+            onUnavailable = { unavailable.complete(true) }
+        )
+        assertTrue(unavailable.await())
     }
 
     @Test

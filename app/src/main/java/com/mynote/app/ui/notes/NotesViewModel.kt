@@ -12,10 +12,12 @@ import com.mynote.app.data.db.CategoryEntity
 import com.mynote.app.data.db.NoteEntity
 import com.mynote.app.data.db.NoteListItem
 import com.mynote.app.data.db.NoteSortMode
+import com.mynote.app.data.export.NoteImageRenderer
 import com.mynote.app.data.repository.NoteRepository
 import com.mynote.app.data.settings.NoteFilterStore
 import com.mynote.app.data.settings.NoteSortStore
 import com.mynote.app.ui.common.launchSafely
+import com.mynote.app.util.TimeFormat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.CancellationException
@@ -193,6 +195,13 @@ class NotesViewModel(
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
     val selectedIds: StateFlow<Set<Long>> = _selectedIds.asStateFlow()
 
+    /**
+     * 批量导出图片的快照：放在 ViewModel 里而不是 composition 里，
+     * 旋转屏幕时 Dialog 重建但内容不丢（正文体积大，不能进 saved state）。
+     */
+    private val _batchExportNotes = MutableStateFlow<List<NoteImageRenderer.NoteData>?>(null)
+    val batchExportNotes: StateFlow<List<NoteImageRenderer.NoteData>?> = _batchExportNotes.asStateFlow()
+
     /** 长按进入多选，并选中该行。 */
     fun enterSelection(noteId: Long) {
         _selectionMode.value = true
@@ -255,6 +264,38 @@ class NotesViewModel(
 
     fun batchSetPinned(pinned: Boolean, onDone: (Int) -> Unit, onFailed: () -> Unit) =
         runBatch(onDone, onFailed) { repository.setNotesPinned(it, pinned) }
+
+    /**
+     * 批量导出图片前取完整笔记：按当前可见列表顺序（置顶/排序/搜索结果）重排，
+     * 跳过已被删除的条目；全部不可用时回调 [onUnavailable]，避免打开空的导出页。
+     */
+    fun prepareBatchExport(onReady: (List<NoteEntity>) -> Unit, onUnavailable: () -> Unit) {
+        val ids = _selectedIds.value
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val byId = repository.getNotesByIds(ids.toList()).associateBy { it.id }
+                val visible = notes.value.orEmpty()
+                val ordered = (if (visible.isEmpty()) byId.values.toList() else visible.mapNotNull { byId[it.id] })
+                    .filter { it.deletedAt == null }
+                if (ordered.isEmpty()) onUnavailable() else onReady(ordered)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                onUnavailable()
+            }
+        }
+    }
+
+    /** 打开批量导出 Dialog 前保存快照；旋转后列表页据此重建 Dialog。 */
+    fun startBatchExport(notes: List<NoteEntity>) {
+        _batchExportNotes.value = notes.map {
+            NoteImageRenderer.NoteData(it.title, it.content, TimeFormat.date(it.updatedAt))
+        }
+    }
+
+    fun clearBatchExport() {
+        _batchExportNotes.value = null
+    }
 
     /**
      * 批量操作（条目 76）：失败时回调 [onFailed] 并**保留选中态**，让用户可以直接重试；

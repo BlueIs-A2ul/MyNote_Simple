@@ -74,6 +74,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.mynote.app.data.backup.BackupFormatException
 import com.mynote.app.data.backup.BackupManager
+import com.mynote.app.data.export.ImageExportManager
+import com.mynote.app.data.export.NoteImageRenderer
 
 import com.mynote.app.data.settings.TrashRetentionStore
 import com.mynote.app.ui.components.CategoryDot
@@ -87,6 +89,7 @@ import com.mynote.app.ui.components.PaperTopBar
 import com.mynote.app.ui.components.PaperPanelChoice
 import com.mynote.app.ui.components.PaperPanelGroup
 import com.mynote.app.ui.components.PaperPanelItem
+import com.mynote.app.ui.export.BatchExportDialog
 import com.mynote.app.ui.theme.PaperPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -99,6 +102,8 @@ import java.util.Locale
 fun NotesScreen(
     viewModel: NotesViewModel,
     backupManager: BackupManager,
+    imageRenderer: NoteImageRenderer,
+    imageExportManager: ImageExportManager,
     retentionDays: Int,
     deletedNoteId: Long? = null,
     onDeletedNoteConsumed: () -> Unit = {},
@@ -131,6 +136,8 @@ fun NotesScreen(
     // 多选模式下的批量操作弹层
     var showBatchCategorySheet by remember { mutableStateOf(false) }
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
+    // 批量导出图片的快照（VM 持有，旋转不丢）；非空时挂载全屏导出 Dialog
+    val batchExportNotes by viewModel.batchExportNotes.collectAsStateWithLifecycle()
     // 选好文件后先弹确认框，确认后才执行导入（合并策略对用户可见，见 PaperAlertDialog）
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     // 条目 78：在途标记与提示都在 ViewModel 里，旋转不会丢（也不再绑在 composition 作用域）
@@ -514,6 +521,22 @@ fun NotesScreen(
                         showBatchCategorySheet = true
                     }
                     PaperPanelItem(
+                        text = "导出图片",
+                        enabled = selectedIds.isNotEmpty(),
+                        showChevron = false
+                    ) {
+                        menuOpen = false
+                        viewModel.prepareBatchExport(
+                            onReady = { notes ->
+                                viewModel.exitSelection()
+                                viewModel.startBatchExport(notes)
+                            },
+                            onUnavailable = {
+                                scope.launch { snackbarHostState.showSnackbar("选中的笔记已不存在") }
+                            }
+                        )
+                    }
+                    PaperPanelItem(
                         text = "删除",
                         enabled = selectedIds.isNotEmpty(),
                         destructive = true,
@@ -645,6 +668,15 @@ fun NotesScreen(
             dismissButton = {
                 TextButton(onClick = { showBatchDeleteDialog = false }) { Text("取消") }
             }
+        )
+    }
+
+    batchExportNotes?.let { notes ->
+        BatchExportDialog(
+            notes = notes,
+            renderer = imageRenderer,
+            exportManager = imageExportManager,
+            onDismiss = { viewModel.clearBatchExport() }
         )
     }
 }

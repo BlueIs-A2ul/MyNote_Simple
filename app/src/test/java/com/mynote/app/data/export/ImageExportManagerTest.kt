@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,6 +56,22 @@ class ImageExportManagerTest {
     fun baseNameCombinesTitleAndDate() {
         val timestamp = Calendar.getInstance().apply { set(2026, Calendar.SEPTEMBER, 10) }.timeInMillis
         assertEquals("旅行-20260910", manager.baseName("旅行", timestamp))
+    }
+
+    @Test
+    fun batchBaseNamePrefixesTwoDigitOrderAndDate() {
+        val timestamp = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 2) }.timeInMillis
+        assertEquals("01-旅行-20261202", manager.batchBaseName(1, "旅行", timestamp))
+        assertEquals("12-笔记-20261202", manager.batchBaseName(12, "   ", timestamp))
+    }
+
+    @Test
+    fun batchBaseNameKeepsSameTitlesDistinct() {
+        val timestamp = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 2) }.timeInMillis
+        assertNotEquals(
+            manager.batchBaseName(1, "同名", timestamp),
+            manager.batchBaseName(2, "同名", timestamp)
+        )
     }
 
     @Test

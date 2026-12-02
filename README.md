@@ -12,7 +12,7 @@
 - 主题：浅色/深色/跟随系统三态、8 档预设主题色、Android 12+ 动态取色开关（Material You；点选主题色自动关闭动态取色）
 - 设置：主页 ⋮ → 设置，主题修改即时生效、重启保持
 - 备份：zip 全量备份 / 导入（按 id 去重、冲突保留更新者）
-- 导出：单条笔记导出 txt 或图片（纯白 PNG、无任何品牌元素；长笔记可选自动分页或单张长图，含内嵌图片）
+- 导出：单条笔记导出 txt 或图片（纯白 PNG、无任何品牌元素；长笔记可选自动分页或单张长图，含内嵌图片）；主页多选可批量导出图片（每篇一张长图，超长自动分页，可保存到文件夹或分享）
 - 历史：每次保存自动留存版本（无变化不记；每篇上限 50 条、40 条起提醒），时间线可看字段变更标签与行级 + 行内 diff 对比，一键恢复旧版（恢复也生成一条新记录）
 - AI 助手：编辑页唤起，可选 DeepSeek / 硅基流动 / 自定义（任意 OpenAI 兼容接口）服务商（自填 API Key）流式回答；会话按笔记留档，回答可插入正文 / 替换选中 / 复制 / 存为新笔记；Key 按服务商独立、仅本机 Keystore 加密保存，首次使用有隐私确认，支持模型选择（多模型可搜索）与深度思考开关
 
@@ -38,7 +38,7 @@ Kotlin · Jetpack Compose + Material 3 · MVVM + 单向数据流（UDF） · Roo
 
 ```bat
 .\gradlew :app:assembleDebug          rem debug APK
-.\gradlew :app:testDebugUnitTest      rem 744 个单元测试
+.\gradlew :app:testDebugUnitTest      rem 754 个单元测试
 .\gradlew :app:assembleRelease        rem release（R8 + 资源压缩 + 签名）
 ```
 
