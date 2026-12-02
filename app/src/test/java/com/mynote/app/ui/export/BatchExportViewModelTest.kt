@@ -114,6 +114,15 @@ class BatchExportViewModelTest {
     }
 
     @Test
+    fun progressFractionTracksCompletedNotesAndCurrentPage() {
+        assertEquals(0f, BatchExportViewModel.progressFraction(0, 0, 0, 2), 0.001f)
+        assertEquals(0.125f, BatchExportViewModel.progressFraction(0, 1, 4, 2), 0.001f)
+        assertEquals(0.5f, BatchExportViewModel.progressFraction(1, 0, 0, 2), 0.001f)
+        assertEquals(1f, BatchExportViewModel.progressFraction(1, 4, 4, 2), 0.001f)
+        assertEquals(0f, BatchExportViewModel.progressFraction(0, 0, 0, 0), 0.001f)
+    }
+
+    @Test
     fun exportClearsStaleCacheBeforeRendering() = runTest(dispatcher) {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val stale = File(dir, "old.png").apply { writeText("x") }

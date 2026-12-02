@@ -185,6 +185,16 @@ class BatchExportViewModel(
         internal fun modeForHeight(heightPx: Int): PageMode =
             if (heightPx <= BATCH_SINGLE_MAX_HEIGHT_PX) PageMode.SINGLE else PageMode.PAGED
 
+        /**
+         * 进度条比例：已完成篇数 + 当前篇已写页数占比。
+         * 不用 done+1，否则最后一篇还在渲染时进度条已到 100%。
+         */
+        internal fun progressFraction(done: Int, page: Int, pageTotal: Int, total: Int): Float {
+            if (total <= 0) return 0f
+            val within = if (pageTotal > 0) page.toFloat() / pageTotal else 0f
+            return ((done + within) / total).coerceIn(0f, 1f)
+        }
+
         fun factory(
             renderer: NoteImageRenderer,
             exportManager: ImageExportManager,

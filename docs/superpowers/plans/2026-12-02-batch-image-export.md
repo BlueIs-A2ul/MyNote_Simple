@@ -384,4 +384,4 @@ git commit -m "feat: 主页多选批量导出图片"
 ## 修订记录
 
 - 2026-12-02：初版（选择「短笔记一张长图、超长自动分页」方案后编写）。
-- 2026-12-02：实现完成。执行中的一处调整：批量导出快照改由 `NotesViewModel` 持有（`startBatchExport/clearBatchExport`），而不是 `NotesScreen` 的 `remember`——否则旋转会直接关掉导出页；现为 Dialog 重建后重新生成。新增 10 个用例，全量 744 → 754 全绿；`assembleDebug` 通过。
+- 2026-12-02：实现完成。执行中的一处调整：批量导出快照改由 `NotesViewModel` 持有（`startBatchExport/clearBatchExport`），而不是 `NotesScreen` 的 `remember`——否则旋转会直接关掉导出页；现为 Dialog 重建后重新生成。新增 11 个用例，全量 744 → 755 全绿；`assembleDebug` 通过。

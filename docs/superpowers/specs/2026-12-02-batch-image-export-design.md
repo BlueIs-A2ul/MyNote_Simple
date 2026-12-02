@@ -1,7 +1,7 @@
 # 主页多选批量导出图片 — 设计文档
 
 - 日期：2026-12-02
-- 状态：已实现（2026-12-02，754 个单测全绿 + `assembleDebug` 通过；真机 UI 手工验证待做）
+- 状态：已实现（2026-12-02，755 个单测全绿 + `assembleDebug` 通过；真机 UI 手工验证待做）
 - 关联：`docs/superpowers/specs/2026-09-10-note-image-export-design.md`（单篇图片导出）、`docs/superpowers/specs/2026-09-13-multi-select-design.md`（主页多选）
 - 前置：brainstorming 结论 —— 选中多篇后批量导出；普通笔记一篇一张长图，单篇超长时自动分页，避免 OOM；完成后可保存到文件夹或分享。
 
@@ -127,7 +127,7 @@ app/src/test/...                       # 命名、批量 VM、列表取数顺序
   - 高度阈值纯函数：12000 → SINGLE，12001 → PAGED；
   - 渲染前清理旧缓存文件。
 - `NotesViewModelTest`：`prepareBatchExport` 按可见列表顺序返回完整正文；笔记被删除后回调失败；空选中不回调。
-- 全量 754 个单测全绿（新增 10 个）；`assembleDebug` 通过。
+- 全量 755 个单测全绿（新增 11 个）；`assembleDebug` 通过。
 - 真机手工验证（待做）：多选 3 篇短笔记 + 1 篇超长笔记 → 保存到文件夹 / 分享；同名标题不覆盖；旋转后重新生成；返回取消。
 
 ## 8. 涉及文件

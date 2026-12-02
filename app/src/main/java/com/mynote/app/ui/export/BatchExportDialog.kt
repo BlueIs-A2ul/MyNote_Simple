@@ -181,7 +181,12 @@ fun BatchExportDialog(
 
 @Composable
 private fun WorkingContent(state: BatchExportViewModel.State.Working) {
-    val progress = if (state.total <= 0) 0f else (state.done + 1).toFloat() / state.total
+    val progress = BatchExportViewModel.progressFraction(
+        done = state.done,
+        page = state.page,
+        pageTotal = state.pageTotal,
+        total = state.total
+    )
     Column(
         modifier = Modifier.fillMaxSize().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
