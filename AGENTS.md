@@ -23,7 +23,7 @@ MyNote 安卓备忘录（原生 Android，单模块 `:app`）。本文件只记�
 | 目的 | 命令 |
 |---|---|
 | debug APK | `.\gradlew :app:assembleDebug` |
-| 全部单测（当前 755 个） | `.\gradlew :app:testDebugUnitTest` |
+| 全部单测（当前 761 个） | `.\gradlew :app:testDebugUnitTest` |
 | 单个测试类 | `.\gradlew :app:testDebugUnitTest --tests "com.mynote.app.data.db.NoteDaoTest"` |
 | release（R8 + 资源压缩 + 签名） | `.\gradlew :app:assembleRelease` |
 
@@ -52,6 +52,7 @@ MyNote 安卓备忘录（原生 Android，单模块 `:app`）。本文件只记�
 - 编辑页草稿兜底：退后台走 `LifecycleEventEffect(ON_STOP)` 静默保存——`NoteRepository.updateDraft` 只更新数据行、不写历史、不跑图片 GC；新笔记标题/正文非空才静默入库并记 `draftId`（之后保存/再静默保存按该 id 更新，勿重复插入）；空白新笔记禁用「保存」。新建笔记仅标题/正文非空才算有未保存变更。
 - 图片导出：`data/export/`（自绘渲染 + 流式缓存导出）+ `ui/export/`（全屏预览 Dialog）。产物为纯白 PNG、无任何品牌元素；渲染用 `NoteImageRenderer.renderPages` 逐页回调，调用方写盘后立即 `recycle()`，峰值内存 ≈ 一页——不要改回"先收集全部页位图"的写法。FileProvider authority 为 `com.mynote.app.fileprovider`，`res/xml/file_paths.xml` 只暴露 `cacheDir/exports`。
 - 主页多选批量导出复用同一管线：`BatchExportViewModel` 逐篇串行，普通笔记 `SINGLE`，单篇导出高度 >12000px 自动 `PAGED`；文件名 `NN-标题-yyyyMMdd`（分页再加 `-N`），不要改成合并成一张总长图。
+- 自由写作：编辑页 overflow → 时长选择；`FreewritingRules` 把已写内容留成噪声、输入区只保留当前行（最多 80 字）并拒绝删除；真实正文始终在 `content` 里，禁止改成真实打乱/替换。
 - 导出图片固定纯白，不跟随深色模式/主题色；界面主题在 `ui/theme/`（8 档色板 + 动态取色），设置持久化在 `data/settings/ThemeSettingsStore`。
 - 新功能先写设计 `docs/superpowers/specs/YYYY-MM-DD-*-design.md`、计划 `docs/superpowers/plans/`（计划末尾记「修订记录」），再动代码；文档、注释、提交均为中文。
 - AI 助手（多服务商）：`data/ai/AiProvider.kt` 是唯一扩展点——枚举预设（DeepSeek / 硅基流动 / 自定义 OpenAI 兼容）连同地址、思考参数样式 `ThinkingStyle`（`thinking` 对象 / `enable_thinking` 布尔 / 无）、余额样式 `BalanceStyle`（DeepSeek `/user/balance` / 硅基流动 `/user/info` / 无）、`/models` 过滤查询串、默认模型、Key 提示文案都在这里；**新增服务商 = 加一条枚举 + 必要时补样式分支**，存储命名空间、会话身份、设置页 UI、错误映射自动生效。`AiApiClient.kt`（原 DeepSeekApiClient）用 `HttpURLConnection` 手写 SSE（零新增依赖），请求体按端点样式 `buildJsonObject` 组装，手写 SSE 解析在 `AiSseParser`；`AiApiSession` 实现 `AiSession` 事件流（serviceId/displayName 来自端点，隐私确认按 serviceId 隔离）；`AiApiMessageBuilder` 组装历史（每次全量回传，笔记正文只进首条用户消息）。Key 走 `KeystoreApiKeyCipher`（AndroidKeyStore AES/GCM）存 SharedPreferences，**按服务商 serviceId 命名空间隔离**（DeepSeek 沿用历史 key 名 `api_key_encrypted` 等，老用户无感升级）；会话与消息存 `ai_sessions` / `ai_messages`（`remoteChatId` 为历史列不再写入）。测试用 Fake `AiSession` / 假 `HttpStreamTransport` 替换网络层（Robolectric 不支持 AndroidKeyStore，用假 `ApiKeyCipher`）；DeepSeek 模型常量集中在 `DeepSeekModels`（deepseek-flash / deepseek-v4-pro）。

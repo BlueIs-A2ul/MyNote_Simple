@@ -1,6 +1,8 @@
 package com.mynote.app.ui.freewriting
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,7 +42,7 @@ fun FreewritingDurationDialog(
         onDismissRequest = onDismiss,
         title = "自由写作",
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "接下来只保留当前行（最多 ${FreewritingRules.MAX_VISIBLE_CHARS} 字），" +
                         "结束前只能向前写，不能删除或回看；结束后恢复全部内容。",

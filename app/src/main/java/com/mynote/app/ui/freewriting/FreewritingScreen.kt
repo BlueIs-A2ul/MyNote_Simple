@@ -111,9 +111,11 @@ fun FreewritingScreen(
                 Text(
                     "自由写作",
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.weight(1f))
                 Text(
                     FreewritingRules.formatRemaining(remainingMs),
                     style = MaterialTheme.typography.headlineSmall,
@@ -161,24 +163,22 @@ fun FreewritingScreen(
                 value = visibleValue,
                 onValueChange = { newValue ->
                     if (!FreewritingRules.allowEdit(visibleValue, newValue)) return@BasicTextField
-                    val prefix = currentFull.substring(0, currentCommitted)
-                    val newFull = prefix + newValue.text
                     val composing = newValue.composition != null
-                    val newCommitted = FreewritingRules.committedLengthAfter(
-                        fullText = newFull,
-                        currentCommitted = currentCommitted,
+                    val edit = FreewritingRules.applyVisibleEdit(
+                        fullText = currentFull,
+                        committedLength = currentCommitted,
+                        visible = newValue.text,
                         composing = composing
                     )
-                    val newVisible = newFull.substring(newCommitted)
                     visibleValue = if (composing) {
                         newValue.copy(selection = TextRange(newValue.text.length))
                     } else {
-                        TextFieldValue(newVisible, selection = TextRange(newVisible.length))
+                        TextFieldValue(edit.visibleText, selection = TextRange(edit.visibleText.length))
                     }
-                    currentFull = newFull
-                    currentCommitted = newCommitted
-                    lastSentFull = newFull
-                    onEdit(newFull, newCommitted)
+                    currentFull = edit.fullText
+                    currentCommitted = edit.committedLength
+                    lastSentFull = edit.fullText
+                    onEdit(edit.fullText, edit.committedLength)
                 },
                 modifier = Modifier
                     .fillMaxWidth()

@@ -2,6 +2,7 @@ package com.mynote.app.ui.notes
 
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -54,11 +55,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +78,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -107,6 +111,9 @@ import com.mynote.app.ui.components.PaperAlertDialog
 import com.mynote.app.ui.components.PaperOverflowMenu
 import com.mynote.app.ui.components.PaperTopBar
 import com.mynote.app.ui.export.NoteExportDialog
+import com.mynote.app.ui.freewriting.FreewritingDurationDialog
+import com.mynote.app.ui.freewriting.FreewritingRules
+import com.mynote.app.ui.freewriting.FreewritingScreen
 import com.mynote.app.util.NoteContentParser
 import com.mynote.app.util.NoteContentParser.ContentBlock
 import com.mynote.app.ui.theme.NoteColors
@@ -199,6 +206,26 @@ fun NoteEditScreen(
     var previewFile by remember { mutableStateOf<File?>(null) }
     // 旋转/重建后保持「保存中」状态，否则会误以为可以再次点击保存
     var isSaving by rememberSaveable { mutableStateOf(false) }
+    // 自由写作：会话状态 saveable；真实正文仍在 content 里，保存/草稿/图片 GC 全部复用现有路径
+    var freewritingActive by rememberSaveable(noteId) { mutableStateOf(false) }
+    var freewritingDurationMs by rememberSaveable(noteId) { mutableStateOf(0L) }
+    var freewritingStartElapsed by rememberSaveable(noteId) { mutableStateOf(0L) }
+    var freewritingCommittedLength by rememberSaveable(noteId) { mutableStateOf(0) }
+    var freewritingBaseLength by rememberSaveable(noteId) { mutableStateOf(0) }
+    var freewritingRemainingMs by remember {
+        mutableLongStateOf(
+            if (freewritingActive) {
+                FreewritingRules.remainingMs(
+                    freewritingDurationMs,
+                    SystemClock.elapsedRealtime() - freewritingStartElapsed
+                ).coerceAtMost(freewritingDurationMs)
+            } else {
+                0L
+            }
+        )
+    }
+    var showFreewritingDurationDialog by rememberSaveable { mutableStateOf(false) }
+    var showEndFreewritingDialog by rememberSaveable { mutableStateOf(false) }
     // 条目 95：用户明确选「不保存」后，ON_STOP 的草稿兜底必须被抑制，否则仍会静默入库
     var discarded by remember { mutableStateOf(false) }
     // 条目 88：AI 结果落地时的提示（在 snackbar 宿主声明之前就要能写入）
@@ -286,6 +313,80 @@ fun NoteEditScreen(
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    fun startFreewriting(minutes: Int) {
+        if (!FreewritingRules.isValidMinutes(minutes)) return
+        showFreewritingDurationDialog = false
+        previewMode = false
+        content = content.copy(selection = TextRange(content.text.length), composition = null)
+        freewritingBaseLength = content.text.length
+        freewritingCommittedLength = content.text.length
+        freewritingDurationMs = minutes * 60_000L
+        freewritingStartElapsed = SystemClock.elapsedRealtime()
+        freewritingRemainingMs = freewritingDurationMs
+        freewritingActive = true
+        showEndFreewritingDialog = false
+        // 自由写作内容不进入撤销栈：开始/结束各清一次，期间不记录
+        undoController.reset()
+    }
+
+    fun endFreewriting(timeUp: Boolean) {
+        if (!freewritingActive) return
+        freewritingActive = false
+        showEndFreewritingDialog = false
+        freewritingCommittedLength = 0
+        freewritingRemainingMs = 0L
+        content = content.copy(selection = TextRange(content.text.length), composition = null)
+        undoController.reset()
+        if (timeUp) {
+            scope.launch { snackbarHostState.showSnackbar("时间到，已恢复显示") }
+        }
+    }
+
+    LaunchedEffect(freewritingActive, freewritingStartElapsed, freewritingDurationMs) {
+        if (!freewritingActive) return@LaunchedEffect
+        while (true) {
+            val remaining = FreewritingRules.remainingMs(
+                freewritingDurationMs,
+                SystemClock.elapsedRealtime() - freewritingStartElapsed
+            ).coerceAtMost(freewritingDurationMs)
+            freewritingRemainingMs = remaining
+            if (remaining <= 0L) {
+                endFreewriting(true)
+                break
+            }
+            delay(250)
+        }
+    }
+
+    // 退后台期间计时继续；回前台若已超时，立即结束并恢复正文
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (freewritingActive) {
+            val remaining = FreewritingRules.remainingMs(
+                freewritingDurationMs,
+                SystemClock.elapsedRealtime() - freewritingStartElapsed
+            ).coerceAtMost(freewritingDurationMs)
+            if (remaining <= 0L) endFreewriting(true) else freewritingRemainingMs = remaining
+        }
+    }
+
+    // 自由写作期间保持屏幕常亮，避免写到一半熄屏
+    val view = LocalView.current
+    DisposableEffect(freewritingActive) {
+        view.keepScreenOn = freewritingActive
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // 退出自由写作后把焦点还给正文；首次进入页面不抢焦点
+    var wasFreewriting by remember { mutableStateOf(false) }
+    LaunchedEffect(freewritingActive) {
+        if (freewritingActive) {
+            wasFreewriting = true
+        } else if (wasFreewriting) {
+            wasFreewriting = false
+            contentFocusRequester.requestFocus()
+        }
+    }
 
     // 条目 88：AI 落地提示（选区折叠时改为插入）
     LaunchedEffect(pendingSnackbar) {
@@ -387,7 +488,11 @@ fun NoteEditScreen(
     }
 
     BackHandler(enabled = true) {
-        if (dirty) showUnsavedDialog = true else onBack()
+        when {
+            freewritingActive -> showEndFreewritingDialog = true
+            dirty -> showUnsavedDialog = true
+            else -> onBack()
+        }
     }
 
     val saveAndExit: () -> Unit = {
@@ -409,6 +514,44 @@ fun NoteEditScreen(
                 }
             )
         }
+    }
+
+    // 自由写作是全屏分支：不渲染普通编辑页的顶栏/工具栏/其他弹层，避免回到旧内容的入口
+    if (freewritingActive) {
+        FreewritingScreen(
+            fullText = content.text,
+            committedLength = freewritingCommittedLength,
+            remainingMs = freewritingRemainingMs,
+            durationMs = freewritingDurationMs,
+            sessionChars = (content.text.length - freewritingBaseLength).coerceAtLeast(0),
+            seed = freewritingStartElapsed,
+            snackbarHostState = snackbarHostState,
+            onEdit = { newFull, newCommitted ->
+                content = content.copy(text = newFull, selection = TextRange(newFull.length), composition = null)
+                freewritingCommittedLength = newCommitted
+            },
+            onEndRequest = {
+                if (freewritingRemainingMs <= 0L) {
+                    endFreewriting(timeUp = true)
+                } else {
+                    showEndFreewritingDialog = true
+                }
+            }
+        )
+        if (showEndFreewritingDialog) {
+            PaperAlertDialog(
+                onDismissRequest = { showEndFreewritingDialog = false },
+                title = "结束自由写作？",
+                text = { Text("还没到时间。结束后会恢复显示全部内容，已写的内容会保留。") },
+                confirmButton = {
+                    TextButton(onClick = { endFreewriting(timeUp = false) }) { Text("结束") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEndFreewritingDialog = false }) { Text("继续写") }
+                }
+            )
+        }
+        return
     }
 
     Scaffold(
@@ -448,6 +591,15 @@ fun NoteEditScreen(
                             DropdownMenuItem(
                                 text = { Text("历史记录") },
                                 onClick = { menuOpen = false; onOpenHistory(dirty) }
+                            )
+                        }
+                        if (loaded && !isSaving) {
+                            DropdownMenuItem(
+                                text = { Text("自由写作") },
+                                onClick = {
+                                    menuOpen = false
+                                    showFreewritingDurationDialog = true
+                                }
                             )
                         }
                         if (noteId != null || title.isNotBlank() || content.text.isNotBlank()) {
@@ -931,6 +1083,13 @@ fun NoteEditScreen(
             renderer = imageRenderer,
             exportManager = exportManager,
             onDismiss = { showImageExport = false }
+        )
+    }
+
+    if (showFreewritingDurationDialog) {
+        FreewritingDurationDialog(
+            onDismiss = { showFreewritingDurationDialog = false },
+            onStart = { minutes -> startFreewriting(minutes) }
         )
     }
 

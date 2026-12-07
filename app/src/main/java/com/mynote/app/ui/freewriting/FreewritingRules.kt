@@ -40,6 +40,33 @@ object FreewritingRules {
         return maxOf(currentCommitted, lineStart, capped).coerceIn(0, fullText.length)
     }
 
+    /** 一次可见行编辑的结果：新的完整正文、新的隐藏边界、新的可见文本。 */
+    data class FreewritingEdit(
+        val fullText: String,
+        val committedLength: Int,
+        val visibleText: String
+    )
+
+    /**
+     * 把可见行的一次输入合并回完整正文，并推进隐藏边界。
+     * 输入区只改可见后缀，隐藏前缀原样保留；组合输入期间窗口不推进。
+     */
+    fun applyVisibleEdit(
+        fullText: String,
+        committedLength: Int,
+        visible: String,
+        composing: Boolean
+    ): FreewritingEdit {
+        val safeCommitted = committedLength.coerceIn(0, fullText.length)
+        val newFull = fullText.substring(0, safeCommitted) + visible
+        val newCommitted = committedLengthAfter(newFull, safeCommitted, composing)
+        return FreewritingEdit(
+            fullText = newFull,
+            committedLength = newCommitted,
+            visibleText = newFull.substring(newCommitted)
+        )
+    }
+
     /**
      * 是否允许这次输入：
      * - 文本没变（只是移动光标）允许；

@@ -45,6 +45,28 @@ class FreewritingRulesTest {
     }
 
     @Test
+    fun applyVisibleEditAppendsAndRebalances() {
+        val appended = FreewritingRules.applyVisibleEdit("old", 3, "hello", composing = false)
+        assertEquals("oldhello", appended.fullText)
+        assertEquals(3, appended.committedLength)
+        assertEquals("hello", appended.visibleText)
+
+        val newline = FreewritingRules.applyVisibleEdit("old", 3, "hello\n", composing = false)
+        assertEquals("oldhello\n", newline.fullText)
+        assertEquals(9, newline.committedLength)
+        assertEquals("", newline.visibleText)
+
+        val capped = FreewritingRules.applyVisibleEdit("", 0, "a".repeat(81), composing = false)
+        assertEquals(81, capped.fullText.length)
+        assertEquals(1, capped.committedLength)
+        assertEquals(80, capped.visibleText.length)
+
+        val composing = FreewritingRules.applyVisibleEdit("old", 3, "ni", composing = true)
+        assertEquals(3, composing.committedLength)
+        assertEquals("ni", composing.visibleText)
+    }
+
+    @Test
     fun maskPreviewHidesCharactersAndKeepsNewlines() {
         val hidden = "第一行\n第二行"
         val masked = FreewritingRules.maskPreview(hidden, seed = 7L)
