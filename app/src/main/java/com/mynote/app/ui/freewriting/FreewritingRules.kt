@@ -1,6 +1,6 @@
 package com.mynote.app.ui.freewriting
 
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import java.util.Locale
 
 /**
@@ -68,26 +68,20 @@ object FreewritingRules {
     }
 
     /**
-     * 是否允许这次输入：
-     * - 文本没变（只是移动光标）允许；
-     * - 只在末尾追加允许；
-     * - IME 组合区内的替换允许（拼音 -> 汉字会变短）；
-     * - 删除、选中替换、任意修改已有文本拒绝。
+     * 可见行被换行或 80 字上限截掉前缀后，把编辑后的选区映射到新的可见文本。
+     * 未截断时原样返回；截断时按丢弃的前缀长度左移并夹到合法范围。
      */
-    fun allowEdit(old: TextFieldValue, new: TextFieldValue): Boolean {
-        if (new.text == old.text) return true
-        if (new.text.startsWith(old.text)) return true
-        val composition = old.composition ?: return false
-        if (composition.start < 0 || composition.end > old.text.length ||
-            composition.start > composition.end
-        ) {
-            return false
-        }
-        val prefix = old.text.substring(0, composition.start)
-        val suffix = old.text.substring(composition.end)
-        return new.text.length >= prefix.length + suffix.length &&
-            new.text.startsWith(prefix) &&
-            new.text.endsWith(suffix)
+    fun mapSelectionAfterRebalance(
+        editedText: String,
+        visibleText: String,
+        selection: TextRange
+    ): TextRange {
+        if (visibleText.isEmpty()) return TextRange(0)
+        val dropped = (editedText.length - visibleText.length).coerceAtLeast(0)
+        if (dropped == 0 || !editedText.endsWith(visibleText)) return selection
+        val start = (selection.start - dropped).coerceIn(0, visibleText.length)
+        val end = (selection.end - dropped).coerceIn(0, visibleText.length)
+        return TextRange(start, end)
     }
 
     /**

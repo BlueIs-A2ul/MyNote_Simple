@@ -7,18 +7,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
-        NoteEntity::class, CategoryEntity::class, NoteRevisionEntity::class,
-        AiSessionEntity::class, AiMessageEntity::class
+        NoteEntity::class, CategoryEntity::class, NoteRevisionEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun noteDao(): NoteDao
     abstract fun categoryDao(): CategoryDao
     abstract fun noteRevisionDao(): NoteRevisionDao
-    abstract fun aiSessionDao(): AiSessionDao
-    abstract fun aiMessageDao(): AiMessageDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -85,6 +82,13 @@ abstract class AppDatabase : RoomDatabase() {
                 // 日历：笔记归属日期（NULL = 未标记，不出现在日历）
                 db.execSQL("ALTER TABLE notes ADD COLUMN noteDate INTEGER")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_noteDate` ON `notes` (`noteDate`)")
+            }
+        }
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 2.1.0 移除 AI 助手：删除会话/消息表，其他笔记数据不动
+                db.execSQL("DROP TABLE IF EXISTS `ai_messages`")
+                db.execSQL("DROP TABLE IF EXISTS `ai_sessions`")
             }
         }
     }

@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -152,13 +151,9 @@ fun NoteEditScreen(
     imageRenderer: NoteImageRenderer,
     exportManager: ImageExportManager,
     draftIdHandle: SavedStateHandle,
-    aiResultType: String?,
-    aiResultText: String?,
-    onAiResultConsumed: () -> Unit,
     restoredAt: Long? = null,
     onRestoreConsumed: () -> Unit = {},
     onNoteDeleted: (Long) -> Unit = {},
-    onOpenAi: (selStart: Int, selEnd: Int, noteTitle: String, noteContent: String) -> Unit,
     onOpenHistory: (Boolean) -> Unit,
     onBack: () -> Unit,
     // 保存已退出本页后的非阻塞提示（如历史条数警告）交回上一页展示，避免 snackbar 挂起挡住退出
@@ -228,8 +223,6 @@ fun NoteEditScreen(
     var showEndFreewritingDialog by rememberSaveable { mutableStateOf(false) }
     // 条目 95：用户明确选「不保存」后，ON_STOP 的草稿兜底必须被抑制，否则仍会静默入库
     var discarded by remember { mutableStateOf(false) }
-    // 条目 88：AI 结果落地时的提示（在 snackbar 宿主声明之前就要能写入）
-    var pendingSnackbar by remember { mutableStateOf<String?>(null) }
     // 条目 97：预览态长按待删的图片名
     var pendingDeleteImage by remember { mutableStateOf<String?>(null) }
     // 导出在途标志与结果都在 VM 里（条目 78）
@@ -250,7 +243,7 @@ fun NoteEditScreen(
     // 预览模式下正文输入框不在组合中，直接 requestFocus() 会抛 IllegalStateException
     val bodyFocusGate = remember { BodyFocusGate() }
 
-    // 由预览切回编辑时，补一次被延后的正文聚焦（插图中/贴入 AI 结果时处于预览态的情况）
+    // 由预览切回编辑时，补一次被延后的正文聚焦（插图时处于预览态的情况）
     LaunchedEffect(previewMode) {
         if (bodyFocusGate.onPreviewModeChanged(previewMode)) contentFocusRequester.requestFocus()
     }
@@ -292,24 +285,6 @@ fun NoteEditScreen(
         }
     }
 
-    LaunchedEffect(aiResultType, aiResultText) {
-        val type = aiResultType ?: return@LaunchedEffect
-        val text = aiResultText ?: return@LaunchedEffect
-        // 记录应用 AI 结果前的状态，使「贴入 AI 结果」也可撤销；结构性变更强制新开一格
-        undoController.record(content, force = true)
-        // 条目 88：替换需要非空选区；选区已折叠时改为插入并提示，避免点「替换选中」毫无反应
-        val collapsedReplace = type == "replace" && content.selection.collapsed
-        if (collapsedReplace) pendingSnackbar = "未选中文本，已插入到光标处"
-        content = AiResultApplier.apply(
-            content,
-            if (type == "replace" && !collapsedReplace) AiResultApplier.Type.REPLACE
-            else AiResultApplier.Type.INSERT,
-            text
-        )
-        // 贴入结果后恢复正文焦点，与插图路径一致；预览态无法聚焦，延后到切回编辑
-        if (bodyFocusGate.requestBodyFocus(previewMode)) contentFocusRequester.requestFocus()
-        onAiResultConsumed()
-    }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -388,12 +363,6 @@ fun NoteEditScreen(
         }
     }
 
-    // 条目 88：AI 落地提示（选区折叠时改为插入）
-    LaunchedEffect(pendingSnackbar) {
-        val message = pendingSnackbar ?: return@LaunchedEffect
-        pendingSnackbar = null
-        snackbarHostState.showSnackbar(message)
-    }
 
     // 条目 93：历史页恢复成功后弹提示（先消费再展示，避免旋转重弹或中途离开永不消费）；
     // 同时重新读库回填——只弹提示不刷新的话，编辑页仍拿着恢复前的内容，
@@ -428,7 +397,7 @@ fun NoteEditScreen(
                 onInserted = { markup ->
                     // 记录插图前的状态，插图可撤销；结构性变更强制新开一格
                     undoController.record(content, force = true)
-                    content = AiResultApplier.apply(content, AiResultApplier.Type.INSERT, markup)
+                    content = TextEditApplier.apply(content, TextEditApplier.Type.INSERT, markup)
                     // 选图返回后正文焦点已丢：恢复焦点，光标落在插入点之后（预览态延后到切回编辑）
                     if (bodyFocusGate.requestBodyFocus(previewMode)) contentFocusRequester.requestFocus()
                 },
@@ -561,14 +530,6 @@ fun NoteEditScreen(
             PaperTopBar(
                 onBack = { if (dirty) showUnsavedDialog = true else onBack() },
                 actions = {
-                    if (noteId != null && noteId != 0L) {
-                        IconButton(onClick = {
-                            val sel = content.selection
-                            onOpenAi(sel.start, sel.end, title, content.text)
-                        }) {
-                            Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI 助手")
-                        }
-                    }
                     IconButton(onClick = { pinned = !pinned }) {
                         Icon(
                             imageVector = if (pinned) Icons.Default.PushPin else Icons.Outlined.PushPin,

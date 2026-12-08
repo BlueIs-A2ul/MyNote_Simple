@@ -61,7 +61,7 @@ class AppDatabaseMigrationTest {
             .addMigrations(
                 AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5,
-                AppDatabase.MIGRATION_5_6
+                AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -120,42 +120,32 @@ class AppDatabaseMigrationTest {
     }
 
     @Test
-    fun migrate2To3KeepsNotesAndCreatesAiTables() = runTest {
+    fun migrate2To3Then6To7KeepsNotesAndDropsAiTables() = runTest {
         createV2Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
             .addMigrations(
                 AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3,
                 AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5,
-                AppDatabase.MIGRATION_5_6
+                AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
         try {
             assertEquals("老标题", db.noteDao().getById(1)?.title)
             assertEquals(1, db.noteRevisionDao().countByNote(1))
-
-            val sessionId = db.aiSessionDao().insert(
-                AiSessionEntity(
-                    noteId = 1, serviceId = "deepseek", title = "新会话",
-                    remoteChatId = null, createdAt = 1, updatedAt = 1
-                )
-            )
-            val messageId = db.aiMessageDao().insert(
-                AiMessageEntity(
-                    sessionId = sessionId, role = AiMessageEntity.ROLE_USER,
-                    content = "问题", status = AiMessageEntity.STATUS_DONE, createdAt = 1
-                )
-            )
-            assertTrue(sessionId > 0 && messageId > 0)
-            assertEquals(1, db.aiMessageDao().getBySession(sessionId).size)
-
-            db.noteDao().delete(db.noteDao().getById(1)!!)
-            assertEquals(0, db.aiSessionDao().observeByNote(1).first().size)
-            assertEquals(0, db.aiMessageDao().getBySession(sessionId).size)
+            assertTrue("2.1.0 应删除 AI 会话表", !tableExists(db, "ai_sessions"))
+            assertTrue("2.1.0 应删除 AI 消息表", !tableExists(db, "ai_messages"))
         } finally {
             db.close()
         }
+    }
+
+    private fun tableExists(db: AppDatabase, table: String): Boolean {
+        db.openHelper.readableDatabase.query(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+            arrayOf(table)
+        ).use { cursor -> return cursor.moveToFirst() }
     }
 
     /** 按 Room v3 的精确 schema 手工建库（notes 无 deletedAt 列），再走 v3→v4。 */
@@ -208,7 +198,10 @@ class AppDatabaseMigrationTest {
         createV3Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
+            .addMigrations(
+                AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5,
+                AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -278,7 +271,9 @@ class AppDatabaseMigrationTest {
         createV4Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
+            .addMigrations(
+                AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7
+            )
             .allowMainThreadQueries()
             .build()
         try {
@@ -359,7 +354,7 @@ class AppDatabaseMigrationTest {
         createV5Database()
 
         val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(AppDatabase.MIGRATION_5_6)
+            .addMigrations(AppDatabase.MIGRATION_5_6, AppDatabase.MIGRATION_6_7)
             .allowMainThreadQueries()
             .build()
         try {
@@ -386,6 +381,48 @@ class AppDatabaseMigrationTest {
             assertEquals(999L, db.noteDao().getById(1)?.noteDate)
             assertEquals(1, db.noteDao().observeByDateRange(0L, 1000L).first().size)
             assertEquals(1, db.noteDao().observeDateMarks(0L, 1000L).first().size)
+        } finally {
+            db.close()
+        }
+    }
+
+    /** 按 Room v6 的精确 schema 手工建库（含 AI 表），再走 v6→v7。 */
+    private fun createV6Database() {
+        createV5Database()
+        val v6 = context.openOrCreateDatabase(dbName, Context.MODE_PRIVATE, null)
+        v6.execSQL("ALTER TABLE notes ADD COLUMN noteDate INTEGER")
+        v6.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_noteDate` ON `notes` (`noteDate`)")
+        v6.execSQL(
+            "INSERT INTO ai_sessions (noteId, serviceId, title, remoteChatId, createdAt, updatedAt) " +
+                "VALUES (1, 'deepseek', '旧会话', NULL, 1, 1)"
+        )
+        v6.execSQL(
+            "INSERT INTO ai_messages (sessionId, role, content, status, createdAt) " +
+                "VALUES (1, 'user', '旧问题', 'done', 1)"
+        )
+        v6.version = 6
+        v6.close()
+    }
+
+    @Test
+    fun migrate6To7DropsAiTablesKeepsNotes() = runTest {
+        createV6Database()
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+            .addMigrations(AppDatabase.MIGRATION_6_7)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val note = db.noteDao().getById(1)
+            assertEquals("老标题", note?.title)
+            assertEquals(null, note?.noteDate)
+            assertTrue(!tableExists(db, "ai_sessions"))
+            assertTrue(!tableExists(db, "ai_messages"))
+
+            // 其他表与列不受影响
+            db.noteDao().update(note!!.copy(noteDate = 999L))
+            assertEquals(999L, db.noteDao().getById(1)?.noteDate)
+            assertEquals(1, db.noteDao().observeByDateRange(0L, 1000L).first().size)
         } finally {
             db.close()
         }

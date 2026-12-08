@@ -55,9 +55,9 @@ class WelcomeNoteSeederTest {
         assertEquals(WelcomeNoteSeeder.WELCOME_TITLE, notes[0].title)
 
         val full = db.noteDao().getById(notes[0].id)!!
-        assertTrue(full.content.contains("【AI 助手】"))
-        assertTrue(full.content.contains("API Key"))
         assertTrue(full.content.contains("回收站"))
+        assertTrue(full.content.contains("笔记内容只保存在本机"))
+        assertTrue(!full.content.contains("AI 助手"))
         assertTrue(onboardingStore.isWelcomeSeeded())
     }
 

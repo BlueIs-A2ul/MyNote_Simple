@@ -1,7 +1,6 @@
 package com.mynote.app.ui.freewriting
 
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,27 +19,41 @@ class FreewritingRulesTest {
     }
 
     @Test
-    fun allowEditOnlyAllowsAppendAndComposition() {
-        assertTrue(FreewritingRules.allowEdit(TextFieldValue("abc"), TextFieldValue("abcd")))
-        assertTrue(
-            FreewritingRules.allowEdit(
-                TextFieldValue("abc"),
-                TextFieldValue("abc", selection = TextRange(1))
-            )
+    fun visibleLineAllowsDeleteMiddleInsertAndClear() {
+        // 可见行内删除：隐藏前缀原样保留
+        val deleted = FreewritingRules.applyVisibleEdit("oldhello", 3, "heo", composing = false)
+        assertEquals("oldheo", deleted.fullText)
+        assertEquals(3, deleted.committedLength)
+        assertEquals("heo", deleted.visibleText)
+
+        // 可见行中间插入
+        val inserted = FreewritingRules.applyVisibleEdit("oldhello", 3, "heXYllo", composing = false)
+        assertEquals("oldheXYllo", inserted.fullText)
+        assertEquals(3, inserted.committedLength)
+
+        // 整行删空：隐藏部分不动，光标回到新行开头
+        val cleared = FreewritingRules.applyVisibleEdit("oldhello", 3, "", composing = false)
+        assertEquals("old", cleared.fullText)
+        assertEquals(3, cleared.committedLength)
+        assertEquals("", cleared.visibleText)
+    }
+
+    @Test
+    fun selectionMapsAfterVisibleWindowRebalances() {
+        // 未截断：原样保留
+        assertEquals(
+            TextRange(2),
+            FreewritingRules.mapSelectionAfterRebalance("hello", "hello", TextRange(2))
         )
-        assertFalse(FreewritingRules.allowEdit(TextFieldValue("abcd"), TextFieldValue("abc")))
-        assertFalse(FreewritingRules.allowEdit(TextFieldValue("abcd"), TextFieldValue("x")))
-        assertTrue(
-            FreewritingRules.allowEdit(
-                TextFieldValue("ni", composition = TextRange(0, 2)),
-                TextFieldValue("你好")
-            )
+        // 80 字上限丢弃前缀 1 个字符，光标左移 1
+        assertEquals(
+            TextRange(1),
+            FreewritingRules.mapSelectionAfterRebalance("abcdef", "bcdef", TextRange(2))
         )
-        assertFalse(
-            FreewritingRules.allowEdit(
-                TextFieldValue("abni", composition = TextRange(2, 4)),
-                TextFieldValue("你好")
-            )
+        // 换行后可见区为空，光标落到 0
+        assertEquals(
+            TextRange(0),
+            FreewritingRules.mapSelectionAfterRebalance("abc\n", "", TextRange(4))
         )
     }
 

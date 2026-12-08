@@ -3,8 +3,8 @@ package com.mynote.app.ui.notes
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 
-/** AI 回答落入编辑器的纯逻辑：插入到光标 / 替换选区。 */
-object AiResultApplier {
+/** 文本落入编辑器的纯逻辑：插入到光标 / 替换选区（图片标记等结构化插入复用）。 */
+object TextEditApplier {
 
     enum class Type { INSERT, REPLACE }
 

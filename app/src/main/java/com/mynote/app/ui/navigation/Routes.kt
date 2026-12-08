@@ -16,9 +16,6 @@ data class EditNoteRoute(
 )
 
 @Serializable
-data class AiChatRoute(val noteId: Long)
-
-@Serializable
 data class NoteHistoryRoute(val noteId: Long, val dirty: Boolean = false)
 
 @Serializable
@@ -32,6 +29,3 @@ data object CalendarRoute
 
 @Serializable
 data object SettingsRoute
-
-@Serializable
-data object PromptRoute

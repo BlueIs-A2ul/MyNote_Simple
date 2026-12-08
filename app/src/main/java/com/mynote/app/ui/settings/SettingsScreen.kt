@@ -22,14 +22,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,13 +33,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,20 +45,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mynote.app.BuildConfig
-import com.mynote.app.data.ai.AiApiClient
-import com.mynote.app.data.ai.AiEndpoint
-import com.mynote.app.data.ai.AiProbe
-import com.mynote.app.data.ai.AiProvider
 import com.mynote.app.data.db.NoteSortMode
 import com.mynote.app.data.repository.NoteRepository
-import com.mynote.app.data.settings.AiSettingsStore
 import com.mynote.app.data.settings.DarkMode
 import com.mynote.app.data.settings.NoteSortStore
 import com.mynote.app.data.settings.ThemeSettingsStore
@@ -83,47 +69,18 @@ fun SettingsScreen(
     sortStore: NoteSortStore,
     trashStore: TrashRetentionStore,
     repository: NoteRepository,
-    aiSettingsStore: AiSettingsStore,
-    clientFactory: (AiEndpoint) -> AiProbe = { AiApiClient(it) },
-    onOpenPromptEditor: () -> Unit,
     onBack: () -> Unit
 ) {
     val vm: SettingsViewModel = viewModel(
-        factory = SettingsViewModel.factory(
-            themeStore, sortStore, trashStore, repository, aiSettingsStore, clientFactory
-        )
+        factory = SettingsViewModel.factory(themeStore, sortStore, trashStore, repository)
     )
     val settings by vm.settings.collectAsStateWithLifecycle()
     val defaultSort by vm.defaultSort.collectAsStateWithLifecycle()
     val retentionDays by vm.retentionDays.collectAsStateWithLifecycle()
-    val aiProvider by vm.aiProvider.collectAsStateWithLifecycle()
-    val customBaseUrl by vm.customBaseUrl.collectAsStateWithLifecycle()
-    val aiModel by vm.aiModel.collectAsStateWithLifecycle()
-    val availableModels by vm.availableModels.collectAsStateWithLifecycle()
-    val deepThinking by vm.deepThinking.collectAsStateWithLifecycle()
-    val apiKeyConfigured by vm.apiKeyConfigured.collectAsStateWithLifecycle()
-    val customSystemPrompt by vm.customSystemPrompt.collectAsStateWithLifecycle()
-    // 条目 77：明文 Key 不进 saved instance state。rememberSaveable 会把用户刚粘贴、尚未保存的 Key
-    // 序列化进 Activity 的 Bundle（系统进程持有且可能落盘），与本页「Key 仅本机加密保存」的承诺相悖；
-    // 旋转后清空输入框可接受，已保存的 Key 不受影响。
-    // 条目 88：输入框按服务商隔离，避免切 tab 后把硅基流动的 Key 存给 DeepSeek
-    var apiKeyInput by remember(aiProvider) { mutableStateOf("") }
-    var keyVisible by rememberSaveable { mutableStateOf(false) }
-    var baseUrlInput by rememberSaveable { mutableStateOf(customBaseUrl) }
-    var customModelInput by rememberSaveable { mutableStateOf(aiModel) }
     // 条目 72：缩短保留期前的影响评估（days × 将被立即永久删除的条数）
     var retentionPrompt by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-
-    // 从提示词编辑页返回时重读摘要（提示词为全局设置，不随服务商变化）
-    LaunchedEffect(Unit) { vm.refreshSystemPrompt() }
-
-    // 切换服务商时把自定义地址/模型输入框同步为该服务商的持久化值
-    LaunchedEffect(aiProvider) {
-        baseUrlInput = vm.customBaseUrl.value
-        customModelInput = vm.aiModel.value
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -136,8 +93,7 @@ fun SettingsScreen(
                 .fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 16.dp)
         ) {
-            // 设置页内容较长（主题色板 + 通用 + AI 全部分区）：分块组合后首帧只组合可视区，
-            // AI 分区滚到才组合，避免进页面时一次性建满整棵子树。
+            // 设置页内容较长（主题色板 + 通用分区）：分块组合后首帧只组合可视区。
             item(key = "appearance") {
                 Text(
                     "外观",
@@ -299,29 +255,6 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(24.dp))
                 HairlineDivider()
-            }
-            item(key = "ai") {
-                // ---------- AI 助手 ----------
-                SettingsAiSection(
-                    vm = vm,
-                    aiProvider = aiProvider,
-                    baseUrlInput = baseUrlInput,
-                    onBaseUrlInputChange = { baseUrlInput = it },
-                    customModelInput = customModelInput,
-                    onCustomModelInputChange = { customModelInput = it },
-                    aiModel = aiModel,
-                    availableModels = availableModels,
-                    deepThinking = deepThinking,
-                    apiKeyConfigured = apiKeyConfigured,
-                    customSystemPrompt = customSystemPrompt,
-                    apiKeyInput = apiKeyInput,
-                    onApiKeyInputChange = { apiKeyInput = it },
-                    keyVisible = keyVisible,
-                    onKeyVisibleChange = { keyVisible = it },
-                    onOpenPromptEditor = onOpenPromptEditor,
-                    snackbarHostState = snackbarHostState,
-                    scope = scope
-                )
             }
             item(key = "footer") {
                 Spacer(Modifier.height(24.dp))

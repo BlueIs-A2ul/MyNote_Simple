@@ -1,6 +1,6 @@
 # MyNote 安卓备忘录
 
-一款**内存占用小、足够灵活、设计简洁**的原生安卓备忘录应用：纯文本笔记 + 图文混排 + 分类 + 可配置主题 + 备份导入导出，全程零敏感存储权限（SAF + Photo Picker）；AI 助手需联网，仅新增普通 `INTERNET` 权限，无存储类敏感权限。
+一款**内存占用小、足够灵活、设计简洁**的原生安卓备忘录应用：纯文本笔记 + 图文混排 + 分类 + 可配置主题 + 备份导入导出，全程零敏感存储权限（SAF + Photo Picker），也不申请联网权限。
 
 ## 功能
 
@@ -13,9 +13,8 @@
 - 设置：主页 ⋮ → 设置，主题修改即时生效、重启保持
 - 备份：zip 全量备份 / 导入（按 id 去重、冲突保留更新者）
 - 导出：单条笔记导出 txt 或图片（纯白 PNG、无任何品牌元素；长笔记可选自动分页或单张长图，含内嵌图片）；主页多选可批量导出图片（每篇一张长图，超长自动分页，可保存到文件夹或分享）
-- 自由写作：笔记右上角菜单选择 5/10/20/自定义分钟数；全屏计时，已写内容变成噪声预览，输入区只保留当前行（最多 80 字），结束或到点后恢复全文
+- 自由写作：笔记右上角菜单选择 5/10/20/自定义分钟数；全屏计时，已写内容变成噪声预览，输入区只保留当前行（最多 80 字），当前行可自由编辑（含删空），噪声部分不可改，结束或到点后恢复全文
 - 历史：每次保存自动留存版本（无变化不记；每篇上限 50 条、40 条起提醒），时间线可看字段变更标签与行级 + 行内 diff 对比，一键恢复旧版（恢复也生成一条新记录）
-- AI 助手：编辑页唤起，可选 DeepSeek / 硅基流动 / 自定义（任意 OpenAI 兼容接口）服务商（自填 API Key）流式回答；会话按笔记留档，回答可插入正文 / 替换选中 / 复制 / 存为新笔记；Key 按服务商独立、仅本机 Keystore 加密保存，首次使用有隐私确认，支持模型选择（多模型可搜索）与深度思考开关
 
 ## 技术栈
 
@@ -26,7 +25,7 @@ Kotlin · Jetpack Compose + Material 3 · MVVM + 单向数据流（UDF） · Roo
 | minSdk / targetSdk | 24 / 34 |
 | JDK | 17 |
 | Gradle | 8.7（Wrapper） |
-| 版本 | 2.0.0；`versionName = major.minor.patch`、`versionCode = major*10000+minor*100+patch`，设置页可见 |
+| 版本 | 2.1.0；`versionName = major.minor.patch`、`versionCode = major*10000+minor*100+patch`，设置页可见 |
 | release 产物 | R8 混淆 + 资源压缩，约 2.0MB（随版本浮动），`MyNote-<版本>-release.apk`（按 keystore.properties 签名） |
 
 ## 构建
@@ -39,14 +38,14 @@ Kotlin · Jetpack Compose + Material 3 · MVVM + 单向数据流（UDF） · Roo
 
 ```bat
 .\gradlew :app:assembleDebug          rem debug APK
-.\gradlew :app:testDebugUnitTest      rem 761 个单元测试
+.\gradlew :app:testDebugUnitTest      rem 436 个单元测试
 .\gradlew :app:assembleRelease        rem release（R8 + 资源压缩 + 签名）
 ```
 
 产物：
 
 - debug：`app/build/outputs/apk/debug/app-debug.apk`
-- release：`app/build/outputs/apk/release/MyNote-2.0.0-release.apk`（文件名随 versionName 变化）
+- release：`app/build/outputs/apk/release/MyNote-2.1.0-release.apk`（文件名随 versionName 变化）
 
 ## 项目结构
 
@@ -56,10 +55,9 @@ app/src/main/java/com/mynote/app/
 ├── MainActivity.kt           # 唯一 Activity
 ├── di/AppContainer.kt        # 手写依赖注入（database/imageStore/repository/backup）
 ├── data/
-│   ├── db/                   # NoteEntity / CategoryEntity / NoteRevisionEntity / AiSessionEntity / AiMessageEntity / DAO / AppDatabase（Room v6 + 迁移）
+│   ├── db/                   # NoteEntity / CategoryEntity / NoteRevisionEntity / DAO / AppDatabase（Room v7 + 迁移）
 │   ├── repository/           # NoteRepository（业务逻辑 + 图片垃圾回收）
-│   ├── settings/             # ThemeSettingsStore（主题）/ NoteSortStore（默认排序）/ NoteFilterStore（分类筛选记忆）/ TrashRetentionStore（回收站保留期）/ OnboardingStore（欢迎笔记标记）/ AiSettingsStore（AI Key/模型，按服务商隔离）
-│   ├── ai/                   # OpenAI 兼容 API 客户端（SSE，多服务商端点）/ 会话 / 消息组装 / 会话仓库
+│   ├── settings/             # ThemeSettingsStore（主题）/ NoteSortStore（默认排序）/ NoteFilterStore（分类筛选记忆）/ TrashRetentionStore（回收站保留期）/ OnboardingStore（欢迎笔记标记）
 │   ├── image/                # ImageStore（落盘 / 采样压缩 / GC）
 │   ├── backup/               # BackupManager（zip 备份导入导出 / txt 导出）
 │   └── export/               # NoteImageRenderer / ImageExportManager（图片导出）
@@ -68,10 +66,10 @@ app/src/main/java/com/mynote/app/
 │   ├── notes/                # 列表 / 编辑 / 解析器 / ViewModel
 │   ├── calendar/             # 日历视图（月网格 / 当日笔记 / ViewModel）
 │   ├── categories/           # 分类管理
-│   ├── settings/             # 主题与通用设置页 / ViewModel（含 AI 助手 Key / 模型配置）
+│   ├── settings/             # 主题与通用设置页 / ViewModel
 │   ├── export/               # 导出图片预览页 / ViewModel
+│   ├── freewriting/          # 自由写作全屏页 / 时长选择 / 可见窗口规则
 │   ├── history/              # 历史时间线 / diff 详情 / 恢复
-│   ├── ai/                   # AI 聊天页 / ViewModel（会话抽屉 / 流式回答 / 回答落地）
 │   └── navigation/           # Compose Navigation 路由
 └── util/                     # 日期格式化等
 ```
@@ -86,20 +84,12 @@ app/src/main/java/com/mynote/app/
 - 历史修改记录设计：[`docs/superpowers/specs/2026-09-10-note-history-design.md`](docs/superpowers/specs/2026-09-10-note-history-design.md)
 - 日期与日历设计：[`docs/superpowers/specs/2026-09-15-note-calendar-design.md`](docs/superpowers/specs/2026-09-15-note-calendar-design.md)
 - 日期与日历计划（含修订记录）：[`docs/superpowers/plans/2026-09-15-note-calendar.md`](docs/superpowers/plans/2026-09-15-note-calendar.md)
-- AI 助手（DeepSeek 官方 API）设计：[`docs/superpowers/specs/2026-09-15-deepseek-api-assistant-design.md`](docs/superpowers/specs/2026-09-15-deepseek-api-assistant-design.md)
-- AI 助手（DeepSeek 官方 API）计划（含修订记录）：[`docs/superpowers/plans/2026-09-15-deepseek-api-assistant.md`](docs/superpowers/plans/2026-09-15-deepseek-api-assistant.md)
-- AI 服务商可切换（硅基流动 / 自定义兼容）设计：[`docs/superpowers/specs/2026-09-15-ai-provider-support-design.md`](docs/superpowers/specs/2026-09-15-ai-provider-support-design.md)
-- AI 服务商可切换计划（含修订记录）：[`docs/superpowers/plans/2026-09-15-ai-provider-support.md`](docs/superpowers/plans/2026-09-15-ai-provider-support.md)
-- AI 模型选择体验优化设计：[`docs/superpowers/specs/2026-09-15-ai-model-ux-design.md`](docs/superpowers/specs/2026-09-15-ai-model-ux-design.md)
-- AI 模型选择体验优化计划（含修订记录）：[`docs/superpowers/plans/2026-09-15-ai-model-ux.md`](docs/superpowers/plans/2026-09-15-ai-model-ux.md)
-- AI 网页端助手设计（已被 API 方案替换）：[`docs/superpowers/specs/2026-09-11-ai-web-assistant-design.md`](docs/superpowers/specs/2026-09-11-ai-web-assistant-design.md)
-- AI 网页端助手计划（已被 API 方案替换）：[`docs/superpowers/plans/2026-09-11-ai-web-assistant.md`](docs/superpowers/plans/2026-09-11-ai-web-assistant.md)
 - 图片导出计划（含修订记录）：[`docs/superpowers/plans/2026-09-10-note-image-export.md`](docs/superpowers/plans/2026-09-10-note-image-export.md)
 - 历史修改记录计划（含修订记录）：[`docs/superpowers/plans/2026-09-10-note-history.md`](docs/superpowers/plans/2026-09-10-note-history.md)
 - 实现计划（含修订记录）：[`docs/superpowers/plans/2026-08-13-mynote.md`](docs/superpowers/plans/2026-08-13-mynote.md)
 - 构建指南（问题记录 + 环境说明）：[`docs/build-guide.md`](docs/build-guide.md)
 - 待办清单与逐版本修订记录：[`docs/backlog.md`](docs/backlog.md)
-- AI 回答 Markdown 渲染设计：[`docs/superpowers/specs/2026-09-15-ai-markdown-rendering-design.md`](docs/superpowers/specs/2026-09-15-ai-markdown-rendering-design.md)
-- AI 回答 Markdown 渲染计划（含修订记录）：[`docs/superpowers/plans/2026-09-15-ai-markdown-rendering.md`](docs/superpowers/plans/2026-09-15-ai-markdown-rendering.md)
 - 主页分类筛选记忆设计：[`docs/superpowers/specs/2026-11-26-home-filter-memory-design.md`](docs/superpowers/specs/2026-11-26-home-filter-memory-design.md)
 - 主页分类筛选记忆计划（含修订记录）：[`docs/superpowers/plans/2026-11-26-home-filter-memory.md`](docs/superpowers/plans/2026-11-26-home-filter-memory.md)
+- 自由写作可见行可编辑设计（2.1.0）：[`docs/superpowers/specs/2026-12-08-freewriting-visible-edit-design.md`](docs/superpowers/specs/2026-12-08-freewriting-visible-edit-design.md)
+- 自由写作可见行可编辑计划（2.1.0）：[`docs/superpowers/plans/2026-12-08-freewriting-visible-edit.md`](docs/superpowers/plans/2026-12-08-freewriting-visible-edit.md)

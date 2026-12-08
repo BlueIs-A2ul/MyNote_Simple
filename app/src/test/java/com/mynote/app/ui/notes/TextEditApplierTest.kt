@@ -10,12 +10,12 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class AiResultApplierTest {
+class TextEditApplierTest {
 
     @Test
     fun insertAtCursorKeepsSurroundingText() {
         val current = TextFieldValue("ab", TextRange(1))
-        val result = AiResultApplier.apply(current, AiResultApplier.Type.INSERT, "XY")
+        val result = TextEditApplier.apply(current, TextEditApplier.Type.INSERT, "XY")
         assertEquals("aXYb", result.text)
         assertEquals(TextRange(3), result.selection)
     }
@@ -23,7 +23,7 @@ class AiResultApplierTest {
     @Test
     fun insertAtEnd() {
         val current = TextFieldValue("ab", TextRange(2))
-        val result = AiResultApplier.apply(current, AiResultApplier.Type.INSERT, "!")
+        val result = TextEditApplier.apply(current, TextEditApplier.Type.INSERT, "!")
         assertEquals("ab!", result.text)
         assertEquals(TextRange(3), result.selection)
     }
@@ -31,7 +31,7 @@ class AiResultApplierTest {
     @Test
     fun replaceSelection() {
         val current = TextFieldValue("hello world", TextRange(6, 11))
-        val result = AiResultApplier.apply(current, AiResultApplier.Type.REPLACE, "地球")
+        val result = TextEditApplier.apply(current, TextEditApplier.Type.REPLACE, "地球")
         assertEquals("hello 地球", result.text)
         assertEquals(TextRange(8), result.selection)
     }
@@ -39,14 +39,14 @@ class AiResultApplierTest {
     @Test
     fun replaceWithCollapsedSelectionIsNoOp() {
         val current = TextFieldValue("hello", TextRange(2))
-        val result = AiResultApplier.apply(current, AiResultApplier.Type.REPLACE, "X")
+        val result = TextEditApplier.apply(current, TextEditApplier.Type.REPLACE, "X")
         assertEquals("hello", result.text)
     }
 
     @Test
     fun selectionOutOfRangeIsClamped() {
         val current = TextFieldValue("ab", TextRange(5))
-        val result = AiResultApplier.apply(current, AiResultApplier.Type.INSERT, "X")
+        val result = TextEditApplier.apply(current, TextEditApplier.Type.INSERT, "X")
         assertEquals("abX", result.text)
     }
 }

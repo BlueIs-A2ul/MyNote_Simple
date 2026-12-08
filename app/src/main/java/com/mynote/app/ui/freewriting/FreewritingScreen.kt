@@ -66,7 +66,7 @@ fun FreewritingScreen(
     val keyboard = LocalSoftwareKeyboardController.current
 
     LaunchedEffect(fullText, safeCommitted) {
-        if (fullText != lastSentFull) {
+        if (fullText != lastSentFull || safeCommitted != currentCommitted) {
             currentFull = fullText
             currentCommitted = safeCommitted
             val visible = fullText.substring(safeCommitted)
@@ -154,7 +154,7 @@ fun FreewritingScreen(
             HairlineDivider()
             Spacer(Modifier.height(8.dp))
             Text(
-                "只保留当前行（最多 ${FreewritingRules.MAX_VISIBLE_CHARS} 字）；结束前只能向前写，不能删除或回看。",
+                "已隐藏的内容不可修改；当前这一行可以自由编辑（最多 ${FreewritingRules.MAX_VISIBLE_CHARS} 字），换行或超出后会滚入上方。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -162,23 +162,31 @@ fun FreewritingScreen(
             BasicTextField(
                 value = visibleValue,
                 onValueChange = { newValue ->
-                    if (!FreewritingRules.allowEdit(visibleValue, newValue)) return@BasicTextField
                     val composing = newValue.composition != null
+                    val oldFull = currentFull
+                    val oldCommitted = currentCommitted
                     val edit = FreewritingRules.applyVisibleEdit(
                         fullText = currentFull,
                         committedLength = currentCommitted,
                         visible = newValue.text,
                         composing = composing
                     )
-                    visibleValue = if (composing) {
-                        newValue.copy(selection = TextRange(newValue.text.length))
-                    } else {
-                        TextFieldValue(edit.visibleText, selection = TextRange(edit.visibleText.length))
+                    visibleValue = newValue.copy(
+                        text = edit.visibleText,
+                        selection = FreewritingRules.mapSelectionAfterRebalance(
+                            editedText = newValue.text,
+                            visibleText = edit.visibleText,
+                            selection = newValue.selection
+                        ),
+                        composition = if (composing) newValue.composition else null
+                    )
+                    // 只移动光标时不回写父级，避免每次点选都触发整页重组
+                    if (edit.fullText != oldFull || edit.committedLength != oldCommitted) {
+                        currentFull = edit.fullText
+                        currentCommitted = edit.committedLength
+                        lastSentFull = edit.fullText
+                        onEdit(edit.fullText, edit.committedLength)
                     }
-                    currentFull = edit.fullText
-                    currentCommitted = edit.committedLength
-                    lastSentFull = edit.fullText
-                    onEdit(edit.fullText, edit.committedLength)
                 },
                 modifier = Modifier
                     .fillMaxWidth()

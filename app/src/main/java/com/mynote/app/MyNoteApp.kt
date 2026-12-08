@@ -4,7 +4,6 @@ import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.memory.MemoryCache
-import com.mynote.app.data.ai.AiProvider
 import com.mynote.app.data.settings.TrashRetentionStore
 import com.mynote.app.di.AppContainer
 import kotlinx.coroutines.launch
@@ -28,13 +27,6 @@ class MyNoteApp : Application(), ImageLoaderFactory {
                         container.trashRetentionStore.retentionDays.value
                     )
                 )
-            }
-        }
-        // 条目 100：把各服务商 Key 的首次 Keystore 解密放到 IO 线程，
-        // 之后界面上的「是否已配置」都是内存缓存命中，不在主线程做加解密
-        container.applicationScope.launch {
-            AiProvider.entries.forEach { provider ->
-                runCatching { container.aiSettingsStore.apiKey(provider) }
             }
         }
     }
