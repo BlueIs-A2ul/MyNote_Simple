@@ -14,6 +14,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -72,14 +74,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -708,37 +713,90 @@ fun NoteEditScreen(
                     }
                 }
             } else {
-                BasicTextField(
-                    value = content,
-                    onValueChange = {
-                        // 每次修改前记录旧值，供撤销
-                        undoController.record(content)
-                        content = it
-                    },
-                    // 条目 94/95：未回填完成或保存中都不接受输入
-                    readOnly = isSaving || !loaded,
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 4.dp)
-                        .focusRequester(contentFocusRequester)
-                        .semantics { contentDescription = "正文" },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onBackground
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    decorationBox = { innerTextField ->
-                        if (content.text.isEmpty()) {
-                            Text(
-                                when {
-                                    !loaded && noteMissing -> "笔记不存在或已被删除"
-                                    !loaded -> "加载中…"
-                                    else -> "开始记录…"
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        innerTextField()
+                // 正文改为「外层滚动 + 高度随内容增长」：输入法弹出时可视高度变小，
+                // 需要主动把光标滚到键盘上方；BasicTextField 自带的内部滚动只在文本/选区变化时跟随光标，
+                // 视口因键盘缩小时不会补这一次滚动，长文下半部分就会被键盘盖住。
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                ) {
+                    val viewportHeightPx = constraints.maxHeight.toFloat()
+                    val minBodyHeight = maxHeight
+                    val density = LocalDensity.current
+                    val scrollState = rememberScrollState()
+                    var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    var bodyFocused by remember { mutableStateOf(false) }
+                    val cursorOffset = content.selection.max.coerceIn(0, content.text.length)
+                    // 文本刚变化、onTextLayout 还没回调时旧布局可能比新文本短，先夹到旧布局长度
+                    val layoutCursorOffset = textLayout
+                        ?.let { cursorOffset.coerceAtMost(it.layoutInput.text.length) }
+                        ?: cursorOffset
+                    val cursorRect = textLayout?.getCursorRect(layoutCursorOffset)
+                    val verticalPaddingPx = with(density) { 4.dp.toPx() }
+                    val revealMarginPx = with(density) { 24.dp.toPx() }
+
+                    LaunchedEffect(
+                        bodyFocused,
+                        cursorOffset,
+                        cursorRect,
+                        viewportHeightPx,
+                        scrollState.maxValue
+                    ) {
+                        if (!bodyFocused) return@LaunchedEffect
+                        val rect = cursorRect ?: return@LaunchedEffect
+                        val target = cursorRevealTarget(
+                            cursorTopPx = rect.top + verticalPaddingPx,
+                            cursorBottomPx = rect.bottom + verticalPaddingPx,
+                            viewportHeightPx = viewportHeightPx,
+                            scrollOffsetPx = scrollState.value,
+                            maxScrollPx = scrollState.maxValue,
+                            marginPx = revealMarginPx
+                        ) ?: return@LaunchedEffect
+                        scrollState.scrollTo(target)
                     }
-                )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState)
+                    ) {
+                        BasicTextField(
+                            value = content,
+                            onValueChange = {
+                                // 每次修改前记录旧值，供撤销
+                                undoController.record(content)
+                                content = it
+                            },
+                            // 条目 94/95：未回填完成或保存中都不接受输入
+                            readOnly = isSaving || !loaded,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = minBodyHeight)
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                                .focusRequester(contentFocusRequester)
+                                .onFocusChanged { bodyFocused = it.isFocused }
+                                .semantics { contentDescription = "正文" },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onBackground
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            onTextLayout = { textLayout = it },
+                            decorationBox = { innerTextField ->
+                                if (content.text.isEmpty()) {
+                                    Text(
+                                        when {
+                                            !loaded && noteMissing -> "笔记不存在或已被删除"
+                                            !loaded -> "加载中…"
+                                            else -> "开始记录…"
+                                        },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        )
+                    }
+                }
             }
 
             HairlineDivider()
