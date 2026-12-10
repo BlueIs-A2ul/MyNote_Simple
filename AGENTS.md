@@ -54,5 +54,6 @@ MyNote 安卓备忘录（原生 Android，单模块 `:app`）。本文件只记�
 - 主页多选批量导出复用同一管线：`BatchExportViewModel` 逐篇串行，普通笔记 `SINGLE`，单篇导出高度 >12000px 自动 `PAGED`；文件名 `NN-标题-yyyyMMdd`（分页再加 `-N`），不要改成合并成一张总长图。
 - 自由写作：编辑页 overflow → 时长选择；`FreewritingRules` 把已写内容留成噪声、输入区只保留当前行（最多 80 字）；当前可见行可自由编辑（含整行删空），噪声前缀不可改，隐藏边界只前进；真实正文始终在 `content` 里，禁止改成真实打乱/替换。
 - 编辑页正文：外层 `verticalScroll` + 输入框 `heightIn(min = 视口高)`，用 `EditorCursorScroll.cursorRevealTarget` 在键盘/视口变化时把光标滚到可视区（底部留 24dp）；不要改回只有 `weight(1f)` 的 `BasicTextField`，否则键盘弹出时下半部分会被盖住。
+- 带输入框的对话框统一用 `PaperInputDialog`（全屏 Dialog + systemBarsPadding + imePadding + 可滚动内容），不要用 `PaperAlertDialog` 承载输入；分类行内编辑状态提升到 `CategoriesScreen`，进入编辑时 `scrollToItem` 到顶部再 `requestFocus`，IME Done 保存并收起键盘。
 - 导出图片固定纯白，不跟随深色模式/主题色；界面主题在 `ui/theme/`（8 档色板 + 动态取色），设置持久化在 `data/settings/ThemeSettingsStore`。
 - 新功能先写设计 `docs/superpowers/specs/YYYY-MM-DD-*-design.md`、计划 `docs/superpowers/plans/`（计划末尾记「修订记录」），再动代码；文档、注释、提交均为中文。

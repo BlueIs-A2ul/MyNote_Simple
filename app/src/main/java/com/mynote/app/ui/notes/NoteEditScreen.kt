@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -69,6 +70,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -112,6 +114,7 @@ import com.mynote.app.ui.common.launchSafely
 import com.mynote.app.ui.components.CategoryDot
 import com.mynote.app.ui.components.HairlineDivider
 import com.mynote.app.ui.components.PaperAlertDialog
+import com.mynote.app.ui.components.PaperInputDialog
 import com.mynote.app.ui.components.PaperOverflowMenu
 import com.mynote.app.ui.components.PaperTopBar
 import com.mynote.app.ui.export.NoteExportDialog
@@ -194,6 +197,9 @@ fun NoteEditScreen(
     var selectedCategoryId by rememberSaveable(noteId) { mutableStateOf(initialCategoryId) }
     // 归属日期（本地零点毫秒），null = 未标记
     var noteDate by rememberSaveable(noteId) { mutableStateOf<Long?>(null) }
+    // 预览/编辑切换时保留各自的滚动位置，避免长笔记回顶部
+    val previewListState = rememberLazyListState()
+    val editorScrollState = rememberScrollState()
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var showCategorySheet by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
@@ -682,6 +688,7 @@ fun NoteEditScreen(
                 val previewBlocks = remember(content.text) { NoteContentParser.parse(content.text) }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
+                    state = previewListState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(previewBlocks) { block ->
@@ -722,7 +729,6 @@ fun NoteEditScreen(
                     val viewportHeightPx = constraints.maxHeight.toFloat()
                     val minBodyHeight = maxHeight
                     val density = LocalDensity.current
-                    val scrollState = rememberScrollState()
                     var textLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
                     var bodyFocused by remember { mutableStateOf(false) }
                     val cursorOffset = content.selection.max.coerceIn(0, content.text.length)
@@ -739,7 +745,7 @@ fun NoteEditScreen(
                         cursorOffset,
                         cursorRect,
                         viewportHeightPx,
-                        scrollState.maxValue
+                        editorScrollState.maxValue
                     ) {
                         if (!bodyFocused) return@LaunchedEffect
                         val rect = cursorRect ?: return@LaunchedEffect
@@ -747,17 +753,17 @@ fun NoteEditScreen(
                             cursorTopPx = rect.top + verticalPaddingPx,
                             cursorBottomPx = rect.bottom + verticalPaddingPx,
                             viewportHeightPx = viewportHeightPx,
-                            scrollOffsetPx = scrollState.value,
-                            maxScrollPx = scrollState.maxValue,
+                            scrollOffsetPx = editorScrollState.value,
+                            maxScrollPx = editorScrollState.maxValue,
                             marginPx = revealMarginPx
                         ) ?: return@LaunchedEffect
-                        scrollState.scrollTo(target)
+                        editorScrollState.scrollTo(target)
                     }
 
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(scrollState)
+                            .verticalScroll(editorScrollState)
                     ) {
                         BasicTextField(
                             value = content,
@@ -955,30 +961,38 @@ fun NoteEditScreen(
 
     if (showAddCategoryDialog) {
         var name by rememberSaveable { mutableStateOf("") }
-        PaperAlertDialog(
+        val addCategoryFocusRequester = remember { FocusRequester() }
+
+        fun submit() {
+            if (name.isNotBlank()) {
+                vm.addCategory(name) { id ->
+                    selectedCategoryId = id
+                    showAddCategoryDialog = false
+                }
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            runCatching { addCategoryFocusRequester.requestFocus() }
+        }
+
+        PaperInputDialog(
             onDismissRequest = { showAddCategoryDialog = false },
             title = "新建分类",
-            text = {
+            confirmText = "确定",
+            confirmEnabled = name.isNotBlank(),
+            onConfirm = { submit() },
+            content = {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("名称") },
-                    singleLine = true
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().focusRequester(addCategoryFocusRequester),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() })
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.addCategory(name) { id ->
-                            selectedCategoryId = id
-                            showAddCategoryDialog = false
-                        }
-                    },
-                    enabled = name.isNotBlank()
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddCategoryDialog = false }) { Text("取消") }
             }
         )
     }

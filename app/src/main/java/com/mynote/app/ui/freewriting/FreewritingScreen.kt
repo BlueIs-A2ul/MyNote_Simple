@@ -1,12 +1,15 @@
 package com.mynote.app.ui.freewriting
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,6 +44,7 @@ import kotlin.math.max
  * [fullText] 是真实正文（隐藏前缀 + 可见行），[committedLength] 是隐藏边界。
  * 输入区只持有可见行；每次输入把新全文回写给编辑页，因此保存/草稿/旋转都复用现有路径。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FreewritingScreen(
     fullText: String,
@@ -92,6 +96,8 @@ fun FreewritingScreen(
     val progress = if (durationMs <= 0L) 0f else {
         (1f - remainingMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     }
+    // 键盘可见时折叠噪声预览与说明，把高度让给当前行输入
+    val imeVisible = WindowInsets.isImeVisible
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -134,31 +140,37 @@ fun FreewritingScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(8.dp))
-            if (maskedPreview.isNotEmpty()) {
+            if (!imeVisible) {
+                Spacer(Modifier.height(8.dp))
+                if (maskedPreview.isNotEmpty()) {
+                    Text(
+                        maskedPreview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    Text(
+                        "还没有已写内容，从这一行开始。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                HairlineDivider()
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    maskedPreview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            } else {
-                Text(
-                    "还没有已写内容，从这一行开始。",
+                    "已隐藏的内容不可修改；当前这一行可以自由编辑（最多 ${FreewritingRules.MAX_VISIBLE_CHARS} 字），换行或超出后会滚入上方。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(4.dp))
+            } else {
+                Spacer(Modifier.height(8.dp))
+                HairlineDivider()
+                Spacer(Modifier.height(4.dp))
             }
-            Spacer(Modifier.height(10.dp))
-            HairlineDivider()
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "已隐藏的内容不可修改；当前这一行可以自由编辑（最多 ${FreewritingRules.MAX_VISIBLE_CHARS} 字），换行或超出后会滚入上方。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(4.dp))
             BasicTextField(
                 value = visibleValue,
                 onValueChange = { newValue ->
