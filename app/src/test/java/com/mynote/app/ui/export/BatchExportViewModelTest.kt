@@ -123,12 +123,17 @@ class BatchExportViewModelTest {
     }
 
     @Test
-    fun exportClearsStaleCacheBeforeRendering() = runTest(dispatcher) {
+    fun exportUsesFreshSessionAndKeepsRecentCacheFiles() = runTest(dispatcher) {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val stale = File(dir, "old.png").apply { writeText("x") }
+        val recent = File(dir, "recent-export").apply { mkdirs() }
+        val shared = File(recent, "old.png").apply { writeText("x") }
         val vm = newVm(listOf(NoteImageRenderer.NoteData("标题", "正文", "2026-12-02")))
-        vm.state.filterIsInstance<BatchExportViewModel.State.Ready>().first()
-        assertFalse(stale.exists())
+        val ready = vm.state.filterIsInstance<BatchExportViewModel.State.Ready>().first()
+        assertTrue(shared.exists())
+        ready.files.forEach { file ->
+            assertEquals(dir, file.parentFile?.parentFile)
+            assertTrue(file.parentFile?.name.orEmpty().startsWith("export-"))
+        }
     }
 
     @Test

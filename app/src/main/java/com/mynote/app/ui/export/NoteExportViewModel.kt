@@ -82,12 +82,12 @@ class NoteExportViewModel(
         viewModelScope.launch {
             var ready: List<File>? = null
             try {
-                withContext(Dispatchers.IO) { exportManager.prepareCache() }
+                val sessionDir = withContext(Dispatchers.IO) { exportManager.prepareCache() }
                 val base = exportManager.baseName(note.title)
                 val files = mutableListOf<File>()
                 renderer.renderPages(note, exportMode, NoteImageRenderer.EXPORT_SCALE, measurer) { page, total ->
                     skippedImages += page.skippedImages
-                    val file = exportManager.cacheFile(base, page.index, total)
+                    val file = exportManager.cacheFile(sessionDir, base, page.index, total)
                     try {
                         withContext(Dispatchers.IO) { exportManager.writePageFile(file, page) }
                     } finally {

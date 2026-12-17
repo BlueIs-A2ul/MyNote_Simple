@@ -4,12 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,12 +102,63 @@ class ImageExportManagerTest {
     }
 
     @Test
-    fun prepareCacheClearsOldFiles() {
+    fun prepareCacheCreatesFreshSessionAndKeepsRecentExports() {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val stale = File(dir, "old.png").apply { writeText("x") }
-        manager.prepareCache()
-        assertFalse(stale.exists())
-        assertTrue(dir.exists())
+        val recent = File(dir, "recent-export").apply { mkdirs() }
+        val shared = File(recent, "older.png").apply { writeText("still readable") }
+
+        val first = manager.prepareCache()
+        val second = manager.prepareCache()
+
+        assertTrue(first.isDirectory)
+        assertTrue(second.isDirectory)
+        assertNotEquals(first, second)
+        assertEquals(dir, first.parentFile)
+        assertTrue(first.name.startsWith("export-"))
+        assertTrue(shared.exists())
+        assertEquals("still readable", shared.readText())
+    }
+
+    @Test
+    fun prepareCacheCleansOnlyExpiredCacheEntries() {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val expiredAt = System.currentTimeMillis() - ImageExportManager.EXPORT_CACHE_TTL_MS - 60_000
+        val expiredDir = File(dir, "export-expired").apply { mkdirs() }
+        File(expiredDir, "old.png").apply { writeText("old") }
+        expiredDir.setLastModified(expiredAt)
+        val expiredLegacy = File(dir, "legacy.png").apply { writeText("legacy") }
+        expiredLegacy.setLastModified(expiredAt)
+        val recentDir = File(dir, "export-recent").apply { mkdirs() }
+        File(recentDir, "recent.png").apply { writeText("recent") }
+
+        val session = manager.prepareCache()
+
+        assertFalse(expiredDir.exists())
+        assertFalse(expiredLegacy.exists())
+        assertTrue(File(recentDir, "recent.png").exists())
+        assertTrue(session.isDirectory)
+    }
+
+    @Test
+    fun cacheFilePlacesPagesInsideSessionDirectory() {
+        val session = manager.prepareCache()
+        val file = manager.cacheFile(session, "标题-20260910", 1, 3)
+
+        assertEquals(session, file.parentFile)
+        assertEquals("标题-20260910-2.png", file.name)
+    }
+
+    @Test
+    fun treeParentDocumentUriResolvesToTreeRootDocument() {
+        val treeUri = Uri.parse(
+            "content://com.android.externalstorage.documents/tree/primary%3ADownload"
+        )
+
+        val parent = manager.treeParentDocumentUri(treeUri)
+
+        assertEquals("primary:Download", DocumentsContract.getTreeDocumentId(treeUri))
+        assertEquals("primary:Download", DocumentsContract.getDocumentId(parent))
+        assertTrue(parent.pathSegments.contains("document"))
     }
 
     @Test
@@ -163,6 +215,10 @@ class ImageExportManagerTest {
         assertEquals("image/png", intent.type)
         assertEquals(uri, intent.getParcelableExtra(Intent.EXTRA_STREAM))
         assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        val clip = intent.clipData
+        assertEquals(1, clip?.itemCount)
+        assertEquals(uri, clip?.getItemAt(0)?.uri)
+        assertEquals("image/png", clip?.description?.getMimeType(0))
     }
 
     @Test
@@ -175,6 +231,11 @@ class ImageExportManagerTest {
         assertEquals(Intent.ACTION_SEND_MULTIPLE, intent.action)
         val extra = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
         assertEquals(2, extra?.size)
+        val clip = intent.clipData
+        assertEquals(2, clip?.itemCount)
+        assertEquals(uris[0], clip?.getItemAt(0)?.uri)
+        assertEquals(uris[1], clip?.getItemAt(1)?.uri)
+        assertEquals("image/png", clip?.description?.getMimeType(0))
     }
 
     @Test(expected = IllegalStateException::class)

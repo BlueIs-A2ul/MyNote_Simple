@@ -88,7 +88,7 @@ class BatchExportViewModel(
         job = viewModelScope.launch {
             _state.value = State.Working(0, notes.size, notes.firstOrNull()?.title.orEmpty())
             try {
-                withContext(Dispatchers.IO) { exportManager.prepareCache() }
+                val sessionDir = withContext(Dispatchers.IO) { exportManager.prepareCache() }
                 // 整批共用一个时间戳，跨零点时文件名日期也保持一致
                 val stamp = System.currentTimeMillis()
                 val files = mutableListOf<File>()
@@ -107,14 +107,14 @@ class BatchExportViewModel(
                         skippedImages += measurement.unreadableImages
                         val mode = modeForHeight(measurement.totalHeightPx)
                         val pages = try {
-                            renderToFiles(note, mode, base, index, written, skippedImages)
+                            renderToFiles(note, mode, base, sessionDir, index, written, skippedImages)
                         } catch (t: Throwable) {
                             if (t is CancellationException) throw t
                             // 单张长图失败（最常见是 OOM）：删掉半成品，退回分页重试一次
                             if (mode != PageMode.SINGLE) throw t
                             deleteQuietly(written)
                             written.clear()
-                            renderToFiles(note, PageMode.PAGED, base, index, written, skippedImages)
+                            renderToFiles(note, PageMode.PAGED, base, sessionDir, index, written, skippedImages)
                         }
                         files += written
                         totalPages += pages
@@ -151,6 +151,7 @@ class BatchExportViewModel(
         note: NoteImageRenderer.NoteData,
         mode: PageMode,
         base: String,
+        sessionDir: File,
         index: Int,
         written: MutableList<File>,
         skippedImages: MutableSet<String>
@@ -159,7 +160,7 @@ class BatchExportViewModel(
         renderer.renderPages(note, mode, NoteImageRenderer.EXPORT_SCALE, measurer) { page, total ->
             pages = total
             skippedImages += page.skippedImages
-            val file = exportManager.cacheFile(base, page.index, total)
+            val file = exportManager.cacheFile(sessionDir, base, page.index, total)
             // 先登记再写：写入中途失败时，外层能把这个半成品一起删掉
             written += file
             try {

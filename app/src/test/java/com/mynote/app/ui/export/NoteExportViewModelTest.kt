@@ -100,6 +100,8 @@ class NoteExportViewModelTest {
             assertTrue(file.exists())
             val header = file.readBytes().take(4).map { it.toInt() and 0xFF }
             assertEquals(listOf(0x89, 0x50, 0x4E, 0x47), header)
+            assertEquals("exports", file.parentFile?.parentFile?.name)
+            assertTrue(file.parentFile?.name.orEmpty().startsWith("export-"))
         }
     }
 

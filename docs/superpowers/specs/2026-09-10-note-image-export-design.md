@@ -75,14 +75,14 @@
 ### 5.3 保存
 
 - 单页：`CreateDocument("image/png")` 系统「另存为」，建议文件名 `标题-yyyyMMdd.png`（`yyyyMMdd` 为导出当天日期）。
-- 多页：`OpenDocumentTree` 选择一个文件夹（一次选择），用 `DocumentsContract.createDocument(resolver, treeUri, "image/png", name)` 依次写入 `标题-yyyyMMdd-1.png`、`-2.png`…（同样为导出当天日期）。
+- 多页：`OpenDocumentTree` 选择一个文件夹（一次选择），先用 `DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))` 得到父文档 Uri，再调用 `DocumentsContract.createDocument(resolver, parentDocumentUri, "image/png", name)` 依次写入 `标题-yyyyMMdd-1.png`、`-2.png`…（同样为导出当天日期）。
 - 结果反馈：成功 Snackbar「已保存」；多页中途失败提示「已保存 N 张，写入中断」。
 
 ### 5.4 分享
 
 - 页面 PNG 写入 `cacheDir/exports/`，经 FileProvider（authority `com.mynote.app.fileprovider`）生成 content URI。
 - 单页 `ACTION_SEND`；多页 `ACTION_SEND_MULTIPLE` + `EXTRA_STREAM: ArrayList<Uri>`；统一 `Intent.createChooser`。
-- 每次开始导出前清空 `cacheDir/exports/`，避免旧文件堆积。
+- 每次导出在 `cacheDir/exports/` 下创建独立会话子目录；不立即清空旧会话（分享目标异步读取期间删除/覆盖会造成半截文件），仅清理超过保留期（24 小时）的过期条目。
 
 ## 6. 架构与数据流
 
