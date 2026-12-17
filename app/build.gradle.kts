@@ -16,8 +16,8 @@ if (keystorePropertiesFile.exists()) {
 }
 
 // 版本规则：versionName 语义化 major.minor.patch；versionCode = major*10000 + minor*100 + patch
-val appVersionName = "2.1.2"
-val appVersionCode = 2_01_02
+val appVersionName = "2.1.3"
+val appVersionCode = 2_01_03
 
 android {
     namespace = "com.mynote.app"
